@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hangman</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f0f1a;
+      --surface: #1a1a2e;
+      --surface2: #16213e;
+      --accent: #e94560;
+      --accent2: #0f3460;
+      --text: #eaeaea;
+      --muted: #888;
+      --green: #4ecca3;
+      --yellow: #f5a623;
+      --radius: 12px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+      gap: 12px;
+    }
+
+    header {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    h1 {
+      font-size: 1.6rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, var(--accent), var(--yellow));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: -0.5px;
+    }
+
+    .score {
+      display: flex;
+      gap: 12px;
+      font-size: 0.85rem;
+    }
+
+    .score-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: var(--surface);
+      border-radius: 8px;
+      padding: 4px 12px;
+    }
+
+    .score-label { color: var(--muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px; }
+    .score-wins { color: var(--green); font-size: 1.1rem; font-weight: 700; }
+    .score-losses { color: var(--accent); font-size: 1.1rem; font-weight: 700; }
+
+    .game-area {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    /* SVG Hangman */
+    .gallows-wrap {
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 16px;
+      width: 100%;
+      display: flex;
+      justify-content: center;
+    }
+
+    #hangman-svg {
+      width: 200px;
+      height: 200px;
+    }
+
+    .gallows-part {
+      stroke: #b0bec5;
+      stroke-width: 4;
+      stroke-linecap: round;
+      fill: none;
+      opacity: 0;
+      transition: opacity 0.4s ease;
+    }
+
+    .gallows-part.visible { opacity: 1; }
+
+    /* The static scaffold parts */
+    .scaffold {
+      stroke: #546e7a;
+      stroke-width: 4;
+      stroke-linecap: round;
+      fill: none;
+    }
+
+    /* Wrong guesses counter */
+    .wrong-counter {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .wrong-counter span {
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    /* Word display */
+    .word-display {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+
+    .letter-blank {
+      width: 36px;
+      height: 44px;
+      border-bottom: 3px solid var(--accent2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--text);
+      transition: all 0.3s ease;
+      position: relative;
+    }
+
+    .letter-blank.revealed {
+      border-bottom-color: var(--green);
+      animation: popIn 0.3s ease;
+    }
+
+    .letter-blank.wrong-reveal {
+      border-bottom-color: var(--accent);
+      color: var(--accent);
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.5); opacity: 0; }
+      70% { transform: scale(1.15); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    /* Status message */
+    .status-msg {
+      font-size: 1rem;
+      font-weight: 600;
+      min-height: 1.4em;
+      text-align: center;
+      transition: all 0.3s ease;
+    }
+
+    .status-msg.win { color: var(--green); }
+    .status-msg.lose { color: var(--accent); }
+
+    /* Keyboard */
+    .keyboard {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .key-row {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .key {
+      background: var(--surface2);
+      color: var(--text);
+      border: 1.5px solid #2a2a4a;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      width: 40px;
+      height: 44px;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s, border-color 0.15s;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .key:active { transform: scale(0.92); }
+
+    .key:not(.used):hover { background: var(--accent2); border-color: var(--accent); }
+
+    .key.correct {
+      background: #1a3a2a;
+      border-color: var(--green);
+      color: var(--green);
+      cursor: default;
+    }
+
+    .key.wrong {
+      background: #2a1a1a;
+      border-color: var(--accent);
+      color: var(--accent);
+      cursor: default;
+      opacity: 0.55;
+    }
+
+    .key.used { pointer-events: none; }
+
+    /* New Game button */
+    .btn-new {
+      background: linear-gradient(135deg, var(--accent), #c62a47);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius);
+      font-size: 1rem;
+      font-weight: 700;
+      padding: 12px 32px;
+      cursor: pointer;
+      transition: transform 0.15s, opacity 0.15s;
+      touch-action: manipulation;
+      letter-spacing: 0.5px;
+      box-shadow: 0 4px 16px rgba(233,69,96,0.35);
+    }
+
+    .btn-new:hover { opacity: 0.9; }
+    .btn-new:active { transform: scale(0.96); }
+
+    /* Overlay for game over */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+      padding: 24px;
+    }
+
+    .overlay.show {
+      opacity: 1;
+      pointer-events: all;
+    }
+
+    .overlay-card {
+      background: var(--surface);
+      border-radius: 20px;
+      padding: 32px 28px;
+      text-align: center;
+      max-width: 340px;
+      width: 100%;
+      transform: scale(0.85);
+      transition: transform 0.35s ease;
+      border: 1.5px solid #2a2a4a;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.5);
+    }
+
+    .overlay.show .overlay-card { transform: scale(1); }
+
+    .overlay-emoji { font-size: 3.5rem; margin-bottom: 8px; }
+    .overlay-title { font-size: 1.8rem; font-weight: 800; margin-bottom: 6px; }
+    .overlay-title.win { color: var(--green); }
+    .overlay-title.lose { color: var(--accent); }
+    .overlay-word { font-size: 1rem; color: var(--muted); margin-bottom: 4px; }
+    .overlay-word strong { color: var(--text); font-size: 1.3rem; letter-spacing: 2px; }
+    .overlay-sub { font-size: 0.85rem; color: var(--muted); margin-bottom: 24px; }
+
+    @media (max-width: 360px) {
+      .key { width: 34px; height: 40px; font-size: 0.8rem; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Hangman</h1>
+  <div class="score">
+    <div class="score-item">
+      <span class="score-label">Wins</span>
+      <span class="score-wins" id="wins">0</span>
+    </div>
+    <div class="score-item">
+      <span class="score-label">Losses</span>
+      <span class="score-losses" id="losses">0</span>
+    </div>
+  </div>
+</header>
+
+<div class="game-area">
+  <div class="gallows-wrap">
+    <svg id="hangman-svg" viewBox="0 0 200 200">
+      <!-- Static scaffold -->
+      <line class="scaffold" x1="20" y1="190" x2="180" y2="190"/>
+      <line class="scaffold" x1="60" y1="190" x2="60" y2="20"/>
+      <line class="scaffold" x1="60" y1="20" x2="130" y2="20"/>
+      <line class="scaffold" x1="130" y1="20" x2="130" y2="40"/>
+      <!-- Body parts (revealed on wrong guesses) -->
+      <!-- Head -->
+      <circle id="part-head" class="gallows-part" cx="130" cy="55" r="16" stroke="#e0e0e0" stroke-width="3.5"/>
+      <!-- Body -->
+      <line id="part-body" class="gallows-part" x1="130" y1="71" x2="130" y2="120"/>
+      <!-- Left arm -->
+      <line id="part-larm" class="gallows-part" x1="130" y1="82" x2="108" y2="104"/>
+      <!-- Right arm -->
+      <line id="part-rarm" class="gallows-part" x1="130" y1="82" x2="152" y2="104"/>
+      <!-- Left leg -->
+      <line id="part-lleg" class="gallows-part" x1="130" y1="120" x2="108" y2="150"/>
+      <!-- Right leg -->
+      <line id="part-rleg" class="gallows-part" x1="130" y1="120" x2="152" y2="150"/>
+    </svg>
+  </div>
+
+  <div class="wrong-counter">Wrong guesses: <span id="wrong-count">0</span> / 6</div>
+
+  <div class="word-display" id="word-display"></div>
+
+  <div class="status-msg" id="status-msg"></div>
+
+  <button class="btn-new" id="btn-new" onclick="newGame()">New Game</button>
+</div>
+
+<div class="keyboard" id="keyboard"></div>
+
+<!-- Game over overlay -->
+<div class="overlay" id="overlay">
+  <div class="overlay-card">
+    <div class="overlay-emoji" id="overlay-emoji"></div>
+    <div class="overlay-title" id="overlay-title"></div>
+    <div class="overlay-word">The word was: <strong id="overlay-word"></strong></div>
+    <div class="overlay-sub" id="overlay-sub"></div>
+    <button class="btn-new" onclick="newGame(); closeOverlay()">Play Again</button>
+  </div>
+</div>
+
+<script>
+  const WORDS = [
+    'APPLE','BRAVE','CLOCK','DANCE','EAGLE','FLAME','GRAPE','HOUSE','IGLOO',
+    'JUICE','KNIFE','LEMON','MAGIC','NIGHT','OCEAN','PIANO','QUEEN','RIVER',
+    'STORM','TIGER','ULTRA','VAPOR','WHALE','XENON','YACHT','ZEBRA','AMBER',
+    'BLAZE','CRISP','DRIFT','EMBER','FLUTE','GHOST','HONEY','IVORY','JOKER',
+    'KARMA','LUNAR','MAPLE','NOBLE','OLIVE','PEACH','QUILL','ROBIN','SOLAR',
+    'TALON','UNITY','VIVID','WIDTH','PIXEL','PRISM','CACTUS','DREAM','FLAIR',
+    'GLOOM','HAVEN','IRONY','JEWEL','KNACK','LOTUS','MERCY','NINJA','OPTIC',
+    'PLUMB','QUEST','REIGN','SCOUT','SWIFT','TORCH','ULTRA','VIOLA','WITCH'
+  ];
+
+  const PARTS = ['part-head','part-body','part-larm','part-rarm','part-lleg','part-rleg'];
+
+  let word = '', guessed = new Set(), wrong = 0, gameOver = false;
+  let wins = 0, losses = 0;
+
+  function pickWord() {
+    return WORDS[Math.floor(Math.random() * WORDS.length)];
+  }
+
+  function newGame() {
+    word = pickWord();
+    guessed = new Set();
+    wrong = 0;
+    gameOver = false;
+
+    PARTS.forEach(id => document.getElementById(id).classList.remove('visible'));
+    document.getElementById('wrong-count').textContent = '0';
+    document.getElementById('status-msg').textContent = '';
+    document.getElementById('status-msg').className = 'status-msg';
+
+    renderWord();
+    renderKeyboard();
+  }
+
+  function renderWord() {
+    const container = document.getElementById('word-display');
+    container.innerHTML = '';
+    for (const ch of word) {
+      const div = document.createElement('div');
+      div.classList.add('letter-blank');
+      if (guessed.has(ch)) {
+        div.textContent = ch;
+        div.classList.add('revealed');
+      } else if (gameOver && wrong >= 6) {
+        div.textContent = ch;
+        div.classList.add('wrong-reveal');
+      } else {
+        div.textContent = '';
+      }
+      container.appendChild(div);
+    }
+  }
+
+  function renderKeyboard() {
+    const rows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
+    const kb = document.getElementById('keyboard');
+    kb.innerHTML = '';
+    rows.forEach(row => {
+      const div = document.createElement('div');
+      div.className = 'key-row';
+      for (const ch of row) {
+        const btn = document.createElement('button');
+        btn.className = 'key';
+        btn.textContent = ch;
+        btn.dataset.letter = ch;
+        if (guessed.has(ch)) {
+          btn.classList.add('used');
+          btn.classList.add(word.includes(ch) ? 'correct' : 'wrong');
+        }
+        btn.addEventListener('click', () => guess(ch));
+        div.appendChild(btn);
+      }
+      kb.appendChild(div);
+    });
+  }
+
+  function guess(ch) {
+    if (gameOver || guessed.has(ch)) return;
+    guessed.add(ch);
+
+    const btn = document.querySelector(`.key[data-letter="${ch}"]`);
+
+    if (word.includes(ch)) {
+      btn.classList.add('used', 'correct');
+      renderWord();
+      checkWin();
+    } else {
+      btn.classList.add('used', 'wrong');
+      wrong++;
+      document.getElementById('wrong-count').textContent = wrong;
+      if (wrong <= 6) {
+        document.getElementById(PARTS[wrong - 1]).classList.add('visible');
+      }
+      checkLose();
+    }
+  }
+
+  function checkWin() {
+    const won = [...word].every(ch => guessed.has(ch));
+    if (won) {
+      gameOver = true;
+      wins++;
+      document.getElementById('wins').textContent = wins;
+      setTimeout(() => showOverlay(true), 300);
+    }
+  }
+
+  function checkLose() {
+    if (wrong >= 6) {
+      gameOver = true;
+      losses++;
+      document.getElementById('losses').textContent = losses;
+      renderWord(); // reveal the full word
+      setTimeout(() => showOverlay(false), 600);
+    }
+  }
+
+  function showOverlay(won) {
+    const overlay = document.getElementById('overlay');
+    document.getElementById('overlay-emoji').textContent = won ? '🎉' : '💀';
+    const title = document.getElementById('overlay-title');
+    title.textContent = won ? 'You Won!' : 'Game Over';
+    title.className = 'overlay-title ' + (won ? 'win' : 'lose');
+    document.getElementById('overlay-word').textContent = word;
+    document.getElementById('overlay-sub').textContent = won
+      ? `Nice! You got it with ${wrong} wrong guess${wrong !== 1 ? 'es' : ''}.`
+      : 'Better luck next time!';
+    overlay.classList.add('show');
+  }
+
+  function closeOverlay() {
+    document.getElementById('overlay').classList.remove('show');
+  }
+
+  // Physical keyboard support
+  document.addEventListener('keydown', e => {
+    const ch = e.key.toUpperCase();
+    if (/^[A-Z]$/.test(ch)) guess(ch);
+  });
+
+  // Close overlay on backdrop click
+  document.getElementById('overlay').addEventListener('click', e => {
+    if (e.target === e.currentTarget) { newGame(); closeOverlay(); }
+  });
+
+  newGame();
+</script>
+</body>
+</html>
